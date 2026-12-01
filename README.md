@@ -50,7 +50,7 @@ git --version
 Then download the project and go into its folder:
 
 ```bash
-git clone https://github.com/HardikMahajan97/rdx.git badminton-community
+git clone https://github.com/sada15m/rdx.git badminton-community
 cd badminton-community
 ```
 
