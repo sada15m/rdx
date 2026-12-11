@@ -32,7 +32,7 @@ All of these live in `assets/js/config.js`:
   - Sadanand Wagh, Core member: 8793103747
   - Pranit Devre, Core member: 9766990861
   - Jaideep Bisen, Core member: 9325735543
-- `SITE.appUrl` is the booking app link, https://rdxbaddy.vercel.app/.
+- `SITE.appUrl` is the booking app link, https://www.rdxbaddygrp.fun/.
 - **Don't invent details.** Copy that said "beginners, regulars and tournament players", "run by volunteers" and "doubles" was removed because the owner never said it.
 
 ## Pages (multi-page, no build step; shared header/footer are repeated in each HTML file)
@@ -111,7 +111,7 @@ All of these live in `assets/js/config.js`:
 
 ## Search engines and AI assistants (SEO / LLM optimisation)
 
-- The address is `https://rdxbaddy.vercel.app` (`lib/site-url.ts`, `SITE_URL` env to change it). If the site moves to its own domain, change it there **and** in the canonical / og:url / JSON-LD of every `public/site/*.html`.
+- The address is `https://www.rdxbaddygrp.fun` (`lib/site-url.ts`, `SITE_URL` env to change it). If the site moves to its own domain, change it there **and** in the canonical / og:url / JSON-LD of every `public/site/*.html`.
 - `app/robots.ts` (`/robots.txt`): only the public pages, `/llms.txt` and assets are open; app pages are closed (they also send `X-Robots-Tag: noindex` from `next.config.ts`). AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, …) are named and allowed the same public pages.
 - `app/sitemap.ts` (`/sitemap.xml`): every public page. Add new public pages there and to `robots.ts`.
 - `app/llms.txt/route.ts` (`/llms.txt`): a plain-text summary for AI assistants, with halls, timings and drop-in fees read live from the database. Only facts already public on the site.
