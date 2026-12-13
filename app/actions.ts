@@ -8,7 +8,7 @@ import {
   requirePlayer, setLangCookie, signIn, verifyPin, viewer, isStaff,
 } from '@/lib/auth';
 import { clear, clientIp, hit } from '@/lib/ratelimit';
-import { generateOtp, isOtpDebugMode, sendApiTxtOtp, TEST_OTP } from '@/lib/apitxt';
+import { generateOtp, isApiTxtConfigured, isOtpDebugMode, sendApiTxtOtp, TEST_OTP } from '@/lib/apitxt';
 import {
   clearPendingRegistration, getPendingRegistration, hashRegOtp, REG_OTP_COOLDOWN_MS, REG_OTP_TTL_MS,
   setPendingRegistration, verifyRegOtpHash,
@@ -62,10 +62,13 @@ async function checkOtpSendLimit(ip: string, phone: string): Promise<void> {
   if (!ipLimit.ok || !phoneLimit.ok) {
     back('/register', 'tooMany', { min: Math.max(ipLimit.ok ? 0 : ipLimit.retryMin, phoneLimit.ok ? 0 : phoneLimit.retryMin) });
   }
+  const cooldown = await hit(`otp-cool:${phone}`, 1, Math.ceil(REG_OTP_COOLDOWN_MS / 1000));
+  if (!cooldown.ok) back('/register', 'otpWaitCooldown', { sec: cooldown.retrySec });
 }
 
 /** Step 1 of self registration: validate details, send a one-time OTP via APITxT, and hold details until verified. */
 export async function register(form: FormData) {
+  if ((await viewer()).player) redirect('/');
   const ip = await clientIp();
   const limit = await hit(`join:${ip}`, 20, 600);
   if (!limit.ok) return back('/register', 'tooMany', { min: limit.retryMin });
@@ -91,6 +94,7 @@ export async function register(form: FormData) {
     if (isOtpDebugMode() && sent.reason === 'not_configured') {
       console.warn(`[apitxt] OTP_DEBUG=1 active: skipping SMS for ${phone}, use test OTP ${TEST_OTP}`);
     } else {
+      await clear(`otp-cool:${phone}`);
       return back('/register', 'otpSendFailed');
     }
   }
@@ -104,6 +108,7 @@ export async function register(form: FormData) {
 
 /** Step 2 of self registration: verify the OTP on the server, then create the pending approval request for admin/core. */
 export async function verifyRegistrationOtp(form: FormData) {
+  if ((await viewer()).player) redirect('/');
   const pending = await getPendingRegistration();
   if (!pending) {
     await clearPendingRegistration();
@@ -127,30 +132,35 @@ export async function verifyRegistrationOtp(form: FormData) {
   const otp = str(form, 'otp').replace(/\s+/g, '');
   if (!/^\d{4,9}$/.test(otp)) return back('/register', 'errOtpFormat');
 
-  const isTestOtp = isOtpDebugMode() && otp === TEST_OTP;
+  const isTestOtp = isOtpDebugMode() && !isApiTxtConfigured() && otp === TEST_OTP;
   if (!isTestOtp && !verifyRegOtpHash(pending, otp)) return back('/register', 'errOtpWrong');
 
-  // Ensure each issued OTP can only be redeemed once, even if a cookie is replayed.
-  const [fresh] = await sql`
-    insert into rate_limits (key, count, window_start) values (${`otp-used:${pending.otpHash.slice(0, 32)}`}, 1, now())
-    on conflict (key) do nothing returning key`;
-  if (!fresh) {
-    await clearPendingRegistration();
-    return back('/register', 'otpExpired');
-  }
+  const lang = await getLang();
+  const outcome = await sql.begin(async (tx) => {
+    // Ensure each issued OTP can only be redeemed once, even if a cookie is replayed.
+    const [fresh] = await tx`
+      insert into rate_limits (key, count, window_start) values (${`otp-used:${pending.otpHash}`}, 1, now())
+      on conflict (key) do nothing returning key`;
+    if (!fresh) return 'expired' as const;
 
-  await clear(`otp-verify:${pending.phone}`);
-  const added = await sql`
-    insert into players (first_name, last_name, phone, email, skill_level, gender, lang)
-    values (${pending.first}, ${pending.last}, ${pending.phone}, ${pending.email}, ${pending.skill}, ${pending.gender}, ${await getLang()})
-    on conflict (phone) do nothing returning id`;
+    const added = await tx`
+      insert into players (first_name, last_name, phone, email, skill_level, gender, lang)
+      values (${pending.first}, ${pending.last}, ${pending.phone}, ${pending.email}, ${pending.skill}, ${pending.gender}, ${lang})
+      on conflict (phone) do nothing returning id`;
+    return added.length ? 'sent' as const : 'pending' as const;
+  });
+
   await clearPendingRegistration();
+  if (outcome === 'expired') return back('/register', 'otpExpired');
+  await clear(`otp-verify:${pending.phone}`);
+  await clear(`otp-cool:${pending.phone}`);
   // Two requests at once: the second one finds the first already created.
-  return back('/register', added.length ? 'signupSent' : 'signupPending', { name: pending.first });
+  return back('/register', outcome === 'sent' ? 'signupSent' : 'signupPending', { name: pending.first });
 }
 
 /** Generate and send a fresh registration OTP via APITxT after the cooldown. */
 export async function resendRegistrationOtp() {
+  if ((await viewer()).player) redirect('/');
   const pending = await getPendingRegistration();
   if (!pending) {
     await clearPendingRegistration();
@@ -175,6 +185,7 @@ export async function resendRegistrationOtp() {
     if (isOtpDebugMode() && res.reason === 'not_configured') {
       console.warn(`[apitxt] OTP_DEBUG=1 active: skipping resend SMS for ${pending.phone}, use test OTP ${TEST_OTP}`);
     } else {
+      await clear(`otp-cool:${pending.phone}`);
       return back('/register', 'otpSendFailed');
     }
   }
