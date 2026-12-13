@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # One-command local setup. Safe to run again at any time; it only adds what is missing.
 #
-#   bash scripts/setup-local.sh          install what's needed, create the database, then offer to start the app
-#   bash scripts/setup-local.sh --start  just make sure the database is running and start the app (daily use)
-#   YES=1 bash scripts/setup-local.sh    accept every default without asking
+#   bash scripts/setup-local.sh                 install what's needed, create the database, then offer to start the app
+#   bash scripts/setup-local.sh --start         just make sure the database is running and start the app (strict, no OTP fallback)
+#   bash scripts/setup-local.sh --start --debug start locally in debug mode (allows test OTP 123456 if APITxT key is unset)
+#   bash scripts/setup-local.sh --start --prod  build and run in production mode locally (no OTP fallback)
+#   YES=1 bash scripts/setup-local.sh           accept every default without asking
 #
 # Installs (only if missing): Node.js, PostgreSQL, the app's npm packages.
 # Supports macOS (via Homebrew) and Ubuntu/Debian, including Windows through WSL.
@@ -14,13 +16,18 @@ cd "$(dirname "$0")/.."
 source scripts/lib.sh
 
 START_ONLY=0
+DEBUG_MODE=0
+PROD_MODE=0
 for arg in "$@"; do
   case "$arg" in
     --start) START_ONLY=1 ;;
+    --debug) DEBUG_MODE=1 ;;
+    --prod) PROD_MODE=1 ;;
     --yes|-y) YES=1 ;;
     *) die "Unknown option: $arg" ;;
   esac
 done
+[ "$DEBUG_MODE" = 1 ] && [ "$PROD_MODE" = 1 ] && die "Cannot combine --debug and --prod."
 
 ENV_FILE=.env.local
 OS=$(platform)
@@ -180,8 +187,20 @@ start_app() {
   echo "  Open ${bold}http://localhost:3000${reset} in your browser."
   echo "  Sign in with the admin number from $ENV_FILE ($(env_get "$ENV_FILE" ADMIN_PHONE)) and choose a PIN."
   echo "  Keep this window open while you use the app. Press Ctrl+C to stop it."
-  echo
-  exec npm run dev
+  if [ "$PROD_MODE" = 1 ]; then
+    echo "  Mode: ${bold}production${reset} (OTP fallback disabled)."
+    echo
+    npm run build
+    exec npm run start
+  elif [ "$DEBUG_MODE" = 1 ]; then
+    warn "DEBUG MODE: OTP fallback enabled (test OTP: 123456 when APITXT_AUTH_KEY is unset)."
+    echo
+    exec env OTP_DEBUG=1 npm run dev
+  else
+    echo "  Mode: ${bold}default${reset} (strict OTP, no fallback; pass --debug for local OTP testing)."
+    echo
+    exec npm run dev
+  fi
 }
 
 if [ "$START_ONLY" = 1 ]; then

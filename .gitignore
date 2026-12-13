@@ -43,3 +43,5 @@ next-env.d.ts
 
 # local database backups made by scripts/neon-to-local.sh
 backups/
+
+*.dump

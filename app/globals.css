@@ -277,6 +277,7 @@ button:focus-visible, .btn:focus-visible, a:focus-visible, summary:focus-visible
 input[type='checkbox'] { width: 20px; min-height: 20px; accent-color: var(--red); }
 input[type='date'] { color-scheme: dark; -webkit-appearance: none; appearance: none; display: block; }
 input.pin { font-family: var(--display); font-stretch: 125%; font-size: 2rem; letter-spacing: .5em; text-align: center; }
+input.pin.otp { font-size: 1.7rem; letter-spacing: .28em; }
 
 /* ---------- Buttons ---------- */
 button, .btn {

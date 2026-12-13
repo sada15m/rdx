@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
 
@@ -40,4 +40,24 @@ export function Toast({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(id);
   }, []);
   return <div ref={ref} className="msg" role="status">{children}</div>;
+}
+
+/** Resend OTP button with a live cooldown timer. Remount with key={sentAt} when a new OTP is sent. */
+export function ResendOtpButton({ initialWaitSec, label, waitTemplate }: {
+  initialWaitSec: number; label: string; waitTemplate: string;
+}) {
+  const { pending } = useFormStatus();
+  const [sec, setSec] = useState(initialWaitSec);
+  const counting = sec > 0;
+  useEffect(() => {
+    if (!counting) return;
+    const id = setInterval(() => setSec((s) => (s > 1 ? s - 1 : 0)), 1000);
+    return () => clearInterval(id);
+  }, [counting]);
+  const disabled = pending || sec > 0;
+  return (
+    <button type="submit" className={`btn-ghost btn-sm ${pending ? 'pending' : ''}`} aria-busy={pending} disabled={disabled}>
+      {pending ? <><span className="spinner" aria-hidden />{label}</> : sec > 0 ? waitTemplate.replace('{sec}', String(sec)) : label}
+    </button>
+  );
 }

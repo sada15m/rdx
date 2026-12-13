@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 // they can log in or register again (`?home`, so the intro video doesn't interrupt them in the middle of a visit).
 // A POST from our own pages only (forms), so another site can't log people out with a link.
 
-const COOKIES = ['pid', 'staff', 'claim', 'rdx-app', 'rdx-in', 'lang'];
+const COOKIES = ['pid', 'staff', 'claim', 'rdx-app', 'rdx-in', 'lang', 'reg_otp'];
 
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin');

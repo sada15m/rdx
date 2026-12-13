@@ -4,8 +4,9 @@ import { redirect } from 'next/navigation';
 import { GENDERS, SKILL_LEVELS } from '@/lib/db';
 import { getLang, viewer } from '@/lib/auth';
 import { translator } from '@/lib/i18n';
-import { register } from '../actions';
-import { Submit } from '../ui/Client';
+import { getPendingRegistration } from '@/lib/reg-otp';
+import { cancelRegistrationOtp, register, resendRegistrationOtp, verifyRegistrationOtp } from '../actions';
+import { ResendOtpButton, Submit } from '../ui/Client';
 import { Msg, Skeleton, Toolbar } from '../ui/Shared';
 
 // Registration has its own page, apart from Log in (the owner asked for them to be separate):
@@ -37,6 +38,8 @@ async function RegisterContent({ searchParams }: Props) {
   if (player) redirect('/'); // signed in, or half-way through signing in
   const lang = await getLang();
   const t = translator(lang);
+  const pending = DONE.includes(msg ?? '') ? null : await getPendingRegistration();
+  const resendWaitSec = pending?.resendWaitSec ?? 0;
   let vars: Record<string, string | number> = {};
   try { vars = mv ? JSON.parse(mv) : {}; } catch {}
 
@@ -55,6 +58,41 @@ async function RegisterContent({ searchParams }: Props) {
           {/* Plain link on purpose: `/?home` is answered by the proxy with the promo pages, not by the app router. */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a className="btn btn-ghost" href="/?home">{t('backHome')}</a>
+        </section>
+      ) : pending ? (
+        <section className="card stack">
+          <h2>{t('otpTitle')}</h2>
+          <p className="muted">{t('otpHint', { phone: pending.phone })}</p>
+          <form action={verifyRegistrationOtp} className="stack">
+            <label>
+              {t('otpLabel')}
+              <input
+                name="otp"
+                type="text"
+                inputMode="numeric"
+                pattern="\d{4,9}"
+                maxLength={9}
+                autoComplete="one-time-code"
+                autoFocus
+                required
+                className="pin otp"
+              />
+            </label>
+            <Submit className="btn-big">{t('otpVerify')}</Submit>
+          </form>
+          <div className="spread">
+            <form action={resendRegistrationOtp}>
+              <ResendOtpButton
+                key={pending.sentAt}
+                initialWaitSec={resendWaitSec}
+                label={t('otpResend')}
+                waitTemplate={t('otpResendWait')}
+              />
+            </form>
+            <form action={cancelRegistrationOtp}>
+              <Submit className="btn-ghost btn-sm">{t('otpChangePhone')}</Submit>
+            </form>
+          </div>
         </section>
       ) : (
         <form action={register} className="card stack">
